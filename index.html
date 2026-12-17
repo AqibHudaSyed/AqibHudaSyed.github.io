@@ -649,7 +649,7 @@
   .tool-chip.has-clump { overflow: visible; }
   .snow-cap.clump { right: auto; top: -13px; height: 32px; }
   .section-label.has-clump .snow-cap.clump { top: -16px; height: 28px; }
-  .section-title.has-clump .snow-cap.clump { top: -4px; }
+  .contact-card.has-clump .snow-cap.clump { top: -14px; }
   .snow-melt .snow-cap { opacity: 0; transform: translateY(6px) scaleY(0.6); transition: transform 0.7s, opacity 0.7s; }
   html.light .snow-cap svg, html.light .snow-drift svg { filter: drop-shadow(0 -1px 0 rgba(60,100,170,0.45)) drop-shadow(0 2px 1px rgba(60,100,170,0.4)) drop-shadow(0 4px 10px rgba(60,100,170,0.25)); }
 
@@ -1037,7 +1037,7 @@
     }
     var capTargets = ".btn-primary, .project-card, .cert-badge, .cybersec-placeholder, .hero-stats";
     // small snow clumps on a few edges: [selector, share of text width covered]
-    var clumpTargets = [["#contact .section-title", 0.75], [".tools-row .tool-chip:first-child", 0.8], ["#skills .section-title", 0.6], ["#projects .section-label", 0.45]];
+    var clumpTargets = [[".tools-row .tool-chip:first-child", 0.8], ["#contact .contact-card:first-child", 0.9], ["#projects .section-label", 0.45]];
     function textWidth(el) {
       try { var r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width || el.offsetWidth; }
       catch (e) { return el.offsetWidth; }
