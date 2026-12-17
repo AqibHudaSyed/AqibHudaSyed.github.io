@@ -645,6 +645,11 @@
     transform-origin: 50% 40%; transform: scaleY(0); opacity: 0; transition: transform 0.7s cubic-bezier(.2,1.4,.4,1), opacity 0.4s; }
   .snow-cap svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 2px 2px rgba(120,150,200,0.35)); }
   .snow-cap.in { transform: none; opacity: 1; }
+  .has-clump { position: relative; }
+  .tool-chip.has-clump { overflow: visible; }
+  .snow-cap.clump { right: auto; top: -13px; height: 32px; }
+  .section-label.has-clump .snow-cap.clump { top: -16px; height: 28px; }
+  .section-title.has-clump .snow-cap.clump { top: -4px; }
   .snow-melt .snow-cap { opacity: 0; transform: translateY(6px) scaleY(0.6); transition: transform 0.7s, opacity 0.7s; }
   html.light .snow-cap svg, html.light .snow-drift svg { filter: drop-shadow(0 -1px 0 rgba(60,100,170,0.45)) drop-shadow(0 2px 1px rgba(60,100,170,0.4)) drop-shadow(0 4px 10px rgba(60,100,170,0.25)); }
 
@@ -965,7 +970,7 @@
     function makeFlakes() {
       base = Math.min(160, Math.round(w * h / 9000));
       flakes = [];
-      for (var i = 0; i < base * 4; i++) {
+      for (var i = 0; i < base * 7; i++) {
         flakes.push({ x: Math.random() * w, y: Math.random() * h - h, r: 1 + Math.random() * 2.6, s: 0.4 + Math.random() * 1.1, d: Math.random() * Math.PI * 2 });
       }
     }
@@ -973,10 +978,11 @@
       if (blizzard) {
         var e = (t - startTime) / 1000;
         // heavy for ~2s, then ease back to normal by ~4s
-        level = e < 2 ? 4 : e < 4 ? 4 - 1.5 * (e - 2) : 1;
-        if (e >= 4) blizzard = false;
+        // heavy shower for ~1.8s, then ease back to light snow by ~3.3s
+        level = e < 1.8 ? 7 : e < 3.3 ? 7 - 4 * (e - 1.8) : 1;
+        if (e >= 3.3) blizzard = false;
       }
-      var n = Math.round(base * level), speed = level > 1 ? 1 + (level - 1) * 0.9 : 1;
+      var n = Math.round(base * level), speed = level > 1 ? 1 + (level - 1) * 0.55 : 1;
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = root.classList.contains("light") ? "rgba(100,130,170,0.75)" : "rgba(255,255,255,0.85)";
       ctx.beginPath();
@@ -988,7 +994,7 @@
         if (f.y > h + 5) { f.y = -5; f.x = Math.random() * w; }
         if (f.x > w + 5) f.x = -5;
         if (f.x < -5) f.x = w + 5;
-        if (i < n && f.y > -5) { ctx.moveTo(f.x, f.y); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); }
+        if (i < n && f.y > -5) { var rr = level > 1.5 ? f.r * 1.15 : f.r; ctx.moveTo(f.x, f.y); ctx.arc(f.x, f.y, rr, 0, Math.PI * 2); }
       }
       ctx.fill();
       raf = requestAnimationFrame(draw);
@@ -997,24 +1003,26 @@
     // snow shapes (drawn to fit each element)
     function rnd(a, b) { return a + Math.random() * (b - a); }
     function capSVG(width) {
-      var W = Math.max(40, Math.round(width)), H = 36, y0 = 17, d = "M0," + (y0 + 2);
-      var x = 0;
-      while (x < W) {
-        var step = Math.min(rnd(22, 40), W - x);
-        d += " Q" + (x + step / 2).toFixed(1) + "," + rnd(0, 4).toFixed(1) + " " + (x + step).toFixed(1) + "," + rnd(5, 9).toFixed(1);
+      // snow cap with rounded ends, bumpy top and a few drips
+      var W = Math.max(40, Math.round(width)), H = 36, y0 = 17, e = Math.min(14, W * 0.18);
+      var d = "M0," + y0 + " C0," + (y0 - 9) + " " + (e * 0.35).toFixed(1) + "," + rnd(3, 6).toFixed(1) + " " + e.toFixed(1) + "," + rnd(4, 6).toFixed(1);
+      var x = e, end = W - e;
+      while (x < end - 1) {
+        var step = Math.min(rnd(18, 34), end - x);
+        d += " Q" + (x + step / 2).toFixed(1) + "," + rnd(0, 3.5).toFixed(1) + " " + (x + step).toFixed(1) + "," + rnd(4, 7).toFixed(1);
         x += step;
       }
-      d += " L" + W + "," + (y0 + 2);
+      d += " C" + (W - e * 0.35).toFixed(1) + "," + rnd(3, 6).toFixed(1) + " " + W + "," + (y0 - 9) + " " + W + "," + y0;
       // bottom edge with drips, right to left
-      var drips = [], count = Math.max(1, Math.round(W / 90));
-      for (var i = 0; i < count; i++) drips.push(rnd(W * 0.12, W * 0.9));
+      var drips = [], count = Math.max(1, Math.round(W / 85));
+      for (var i = 0; i < count; i++) drips.push(rnd(W * 0.15, W * 0.85));
       drips.sort(function (a, b) { return b - a; });
       for (var j = 0; j < drips.length; j++) {
-        var dx = drips[j], dw = rnd(7, 11), len = rnd(8, 17);
+        var dx = drips[j], dw = rnd(6, 10), len = rnd(8, 16);
         d += " L" + (dx + dw).toFixed(1) + "," + (y0 + 1) +
              " C" + (dx + dw).toFixed(1) + "," + (y0 + len) + " " + dx.toFixed(1) + "," + (y0 + len) + " " + dx.toFixed(1) + "," + (y0 + 1);
       }
-      d += " L0," + (y0 + 2) + " Z";
+      d += " Q" + (W * 0.1).toFixed(1) + "," + (y0 + 2) + " 0," + y0 + " Z";
       return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d6e4f5"/></linearGradient></defs><path fill="url(#cg)" d="' + d + '"/></svg>';
     }
     function driftSVG(width) {
@@ -1028,6 +1036,12 @@
       return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><defs><linearGradient id="dg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfdff3"/></linearGradient></defs><path fill="url(#dg)" d="' + d + '"/></svg>';
     }
     var capTargets = ".btn-primary, .project-card, .cert-badge, .cybersec-placeholder, .hero-stats";
+    // small snow clumps on a few edges: [selector, share of text width covered]
+    var clumpTargets = [["#contact .section-title", 0.75], [".tools-row .tool-chip:first-child", 0.8], ["#skills .section-title", 0.6], ["#projects .section-label", 0.45]];
+    function textWidth(el) {
+      try { var r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width || el.offsetWidth; }
+      catch (e) { return el.offsetWidth; }
+    }
     var capTimers = [];
     function addSnowShapes(animate) {
       document.getElementById("snowDrift").innerHTML = driftSVG(window.innerWidth);
@@ -1042,6 +1056,24 @@
         } else {
           cap.classList.add("in");
         }
+      });
+      addClumps(animate, 1500 + els.length * 120);
+    }
+    function addClumps(animate, startDelay) {
+      clumpTargets.forEach(function (t, i) {
+        var el = document.querySelector(t[0]);
+        if (!el) return;
+        el.classList.add("has-clump");
+        var c = el.querySelector(":scope > .snow-cap.clump");
+        if (!c) { c = document.createElement("span"); c.className = "snow-cap clump"; el.appendChild(c); }
+        var tw = Math.min(el.offsetWidth, textWidth(el));
+        var cw = Math.max(64, Math.round(tw * t[1]));
+        c.style.width = cw + "px";
+        c.style.left = Math.round(tw * 0.04) + "px";
+        c.innerHTML = capSVG(cw);
+        c.classList.remove("in");
+        if (animate) capTimers.push(setTimeout(function () { c.classList.add("in"); }, startDelay + i * 200));
+        else c.classList.add("in");
       });
     }
     function removeSnowShapes() {
@@ -1061,8 +1093,8 @@
       running = true; canvas.style.display = "block";
       document.body.classList.remove("snow-melt");
       resize(); makeFlakes();
-      blizzard = withStorm && !reduce; level = blizzard ? 4 : 1;
-      if (!blizzard) flakes.forEach(function (f) { f.y = Math.random() * h; });
+      blizzard = withStorm && !reduce; level = blizzard ? 7 : 1;
+      flakes.forEach(function (f) { f.y = blizzard ? Math.random() * h * 1.4 - h * 0.4 : Math.random() * h; });
       startTime = performance.now();
       addSnowShapes(withStorm && !reduce);
       if (withStorm && !reduce) {
