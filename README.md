@@ -11,6 +11,7 @@ This repo is my portfolio website. It collects my hands-on security projects in 
 ### Projects
 
 * [Cybersecurity Portfolio](https://github.com/AqibHudaSyed/cybersecurity-portfolio): projects from the Google Cybersecurity Certificate (security audit, network analysis, Linux, SQL, vulnerability assessment, incident journal, Python)
+* [Cybersecurity Notes](https://github.com/AqibHudaSyed/cybersecurity-notes): my notes from the Google Cybersecurity Certificate, in simple English
 * More security, Linux and cloud labs will be added as I finish them
 
 ---
