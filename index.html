@@ -541,24 +541,59 @@
 
   /* LIGHT MODE */
   html.light {
-    --bg: #f5f7fb;
+    --bg: #eef3fa;
     --surface: #ffffff;
-    --surface2: #eef2f8;
-    --border: rgba(15,23,42,0.1);
+    --surface2: #f3f7fd;
+    --border: rgba(30,58,110,0.12);
     --text: #1e293b;
-    --muted: #5b6b82;
-    --accent2: #0891b2;
+    --muted: #475569;
+    --accent: #2563eb;
+    --accent2: #0e7490;
   }
-  html.light nav { background: rgba(245,247,251,0.88); }
+  html.light body { background: linear-gradient(180deg, #e8eff9 0%, #f4f7fc 40%, #eef3fa 100%); }
+  html.light nav { background: rgba(238,243,250,0.85); }
+  html.light .hero-bg::after {
+    background-image:
+      linear-gradient(rgba(37,99,235,0.09) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(37,99,235,0.09) 1px, transparent 1px);
+  }
+  html.light .hero-glow { background: radial-gradient(circle, rgba(37,99,235,0.22) 0%, transparent 70%); }
+  html.light .hero-bg::before {
+    content: ''; position: absolute; top: -10%; left: -8%; width: 460px; height: 460px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(14,165,233,0.16) 0%, transparent 70%);
+  }
   html.light .hero-name,
   html.light .section-title,
   html.light .skill-name,
   html.light .project-name,
   html.light .cert-name,
   html.light .contact-value { color: #0f172a; }
-  html.light .placeholder-title { color: #64748b; }
-  html.light .tag.highlight { background: rgba(59,130,246,0.08); }
-  html.light .settings-menu { box-shadow: 0 12px 30px rgba(15,23,42,0.12); }
+
+  html.light .tag { background: #ffffff; color: #334155; border-color: rgba(30,58,110,0.16); }
+  html.light .tag.highlight { background: #dbeafe; border-color: #93c5fd; color: #1d4ed8; }
+  html.light .btn-outline { background: #ffffff; border-color: rgba(30,58,110,0.18); box-shadow: 0 1px 2px rgba(15,23,42,0.06); }
+  html.light .btn-primary { box-shadow: 0 6px 18px rgba(37,99,235,0.3); }
+
+  html.light .project-card,
+  html.light .cert-badge,
+  html.light .contact-card,
+  html.light .cybersec-placeholder { box-shadow: 0 1px 2px rgba(15,23,42,0.05), 0 8px 24px rgba(30,58,110,0.07); }
+  html.light .cybersec-placeholder { background: #ffffff; border-color: rgba(37,99,235,0.35); }
+  html.light .project-thumb-placeholder { background: linear-gradient(135deg, #dbeafe, #e0f2fe); }
+  html.light .placeholder-title { color: #334155; }
+  html.light .tech-badge { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+
+  html.light .skills-grid { background: #ffffff; box-shadow: 0 8px 24px rgba(30,58,110,0.07); }
+  html.light .skill-cell { background: #ffffff; box-shadow: 0 0 0 1px rgba(30,58,110,0.09); }
+  html.light .skill-cell:hover { background: #f3f7fd; }
+
+  html.light .tool-chip { background: #ffffff; border-color: rgba(37,99,235,0.2); color: #0f172a; box-shadow: 0 1px 2px rgba(15,23,42,0.05); }
+  html.light .tool-chip svg { fill: #2563eb; }
+
+  html.light .settings-btn { background: #ffffff; }
+  html.light .settings-menu { box-shadow: 0 12px 30px rgba(30,58,110,0.15); }
+  html.light .section-divider { border-top-color: rgba(30,58,110,0.12); }
+
   body, nav, .skill-cell, .project-card, .cert-badge, .contact-card, .tool-chip { transition: background-color 0.3s, color 0.3s, border-color 0.3s; }
 
   @media (max-width: 640px) {
