@@ -1,36 +1,40 @@
-# AqibHudaSyed.github.io
+# Syed Aqib
 
-# Syed Aqib 🚀
+IT professional with 5.5 years in tech support, product support and IT infrastructure, mostly troubleshooting. Now moving into cybersecurity, with a focus on security operations (SOC) and cloud security.
 
-IT Infrastructure and Tech Support Engineer with **5.5+ years of experience**. I specialize in building optimized web platforms, hardening systems, and automating operational workflows for businesses.
+This repo is my portfolio website. It collects my hands-on security projects in one place.
 
-🔗 **Live Portfolio:** [aqibhudasyed.github.io](https://aqibhudasyed.github.io/)
-
----
-
-### 🛠️ Tech Stack & Expertise
-
-* **Development:** Next.js (App Router), TypeScript, Tailwind CSS, Node.js, Supabase (PostgreSQL)
-* **Infrastructure & Cloud:** Linux Server Administration, AWS, Terraform, Docker
-* **Automation & Ops:** DevOps Pipelines, Middleware Management, AI Automations (Claude API, n8n)
-* **Cybersecurity & Monitoring:** System Hardening, Threat Detection, Observability (Prometheus, Grafana)
+**Live site:** [aqibhudasyed.github.io](https://aqibhudasyed.github.io/)
 
 ---
 
-### 🛡️ Verified Credentials
+### Projects
 
-- ☁️ **AWS Certified Solutions Architect (SAA)**
-- 🛡️ **ISC2 Certified in Cybersecurity (CC)**
-- 🏗️ **HashiCorp Terraform Associate**
-- 🛡️ **Google Cybersecurity Professional Certificate**
-- 🎓 **Master of Computer Applications (MCA)**
+* [Cybersecurity Portfolio](https://github.com/AqibHudaSyed/cybersecurity-portfolio): projects from the Google Cybersecurity Certificate (security audit, network analysis, Linux, SQL, vulnerability assessment, incident journal, Python)
+* More security, Linux and cloud labs will be added as I finish them
 
 ---
 
-### 📨 Get In Touch
+### Skills
+
+* **Frameworks:** NIST CSF, NIST RMF, ISO/IEC 27001, PCI DSS, GDPR, SOC 2, HIPAA
+* **Security operations:** security audits, risk assessment, incident response basics
+* **Network:** tcpdump, Wireshark, network troubleshooting
+* **Systems:** Linux command line, Windows Server
+* **Scripting:** SQL, Python
+* **Learning now:** AWS, Terraform
+
+---
+
+### Certifications
+
+* ISC2 Certified in Cybersecurity (CC) ([verify](https://www.credly.com/badges/5c4c9baf-62c8-4393-95e2-cacbe01614fd))
+* Google Cybersecurity Professional Certificate ([verify](https://www.coursera.org/account/accomplishments/professional-cert/K11T0JWOYDB1))
+* MCA, Integral University
+
+---
+
+### Contact
 
 * **LinkedIn:** [in/aqibhudasyed](https://linkedin.com/in/aqibhudasyed)
 * **Email:** [aqibhuda@gmail.com](mailto:aqibhuda@gmail.com)
-
----
-*Clean code. Hardened systems. Scalable architectures.*
