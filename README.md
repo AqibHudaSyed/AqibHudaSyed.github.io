@@ -16,13 +16,6 @@ This repo is my portfolio website. It collects my hands-on security projects in 
 
 ---
 
-### Posts
-
-* [Tech Learning Posts](https://github.com/AqibHudaSyed/tech-learning-post): my LinkedIn posts as PDFs and notes (Linux, networking, cloud, security)
-* [Hashnode blog](https://hashnode.com/@syedaqib): longer articles on Linux troubleshooting, interview prep, networking and AWS
-
----
-
 ### Skills
 
 * **Frameworks:** NIST CSF, NIST RMF, ISO/IEC 27001, PCI DSS, GDPR, SOC 2, HIPAA
