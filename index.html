@@ -30,7 +30,7 @@
     --accent: #3b82f6;
     --accent2: #06b6d4;
     --text: #e2e8f0;
-    --muted: #64748b;
+    --muted: #8b9bb4;
     --mono: 'JetBrains Mono', monospace;
   }
 
@@ -167,7 +167,7 @@
 
   .btn-primary {
     padding: 12px 28px;
-    background: var(--accent);
+    background: #2563eb;
     color: #fff;
     text-decoration: none;
     border-radius: 6px;
@@ -248,20 +248,21 @@
   /* SKILLS */
   .skills-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 2px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    overflow: hidden;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
   }
 
   .skill-cell {
     background: var(--surface);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px;
     padding: 22px 24px;
-    transition: background 0.2s;
+    transition: background 0.2s, border-color 0.2s;
   }
 
-  .skill-cell:hover { background: var(--surface2); }
+  .skill-cell:hover { background: var(--surface2); border-color: rgba(59,130,246,0.45); }
+  @media (max-width: 900px) { .skills-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 360px) { .skills-grid { grid-template-columns: 1fr; } }
 
   .skill-icon {
     font-size: 22px;
@@ -380,7 +381,7 @@
   .placeholder-title {
     font-size: 18px;
     font-weight: 600;
-    color: rgba(255,255,255,0.4);
+    color: rgba(255,255,255,0.7);
     margin-bottom: 8px;
   }
 
@@ -512,7 +513,7 @@
   .tool-chip { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 12px; padding: 8px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; color: var(--text); }
   .tool-chip svg { width: 16px; height: 16px; fill: var(--accent2); }
 
-  .to-top { position: fixed; right: 24px; bottom: 24px; z-index: 100; width: 46px; height: 46px; border-radius: 50%; border: 1px solid rgba(59,130,246,0.5); background: var(--accent); color: #fff; font-size: 20px; cursor: pointer; box-shadow: 0 6px 20px rgba(59,130,246,0.35); opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity 0.3s, transform 0.3s; }
+  .to-top { position: fixed; right: 24px; bottom: 24px; z-index: 100; width: 46px; height: 46px; border-radius: 50%; border: 1px solid rgba(59,130,246,0.5); background: #2563eb; color: #fff; font-size: 20px; cursor: pointer; box-shadow: 0 6px 20px rgba(59,130,246,0.35); opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity 0.3s, transform 0.3s; }
   .to-top.show { opacity: 1; transform: none; pointer-events: auto; }
   .to-top:hover { opacity: 0.9; }
   @media (max-width: 640px) { .to-top { right: 16px; bottom: 16px; } }
@@ -527,7 +528,7 @@
   .nav-gear:hover { background: rgba(59,130,246,0.14); border-color: var(--accent); box-shadow: 0 0 16px rgba(59,130,246,0.4); }
   .nav-gear:hover svg { transform: rotate(120deg); }
   .nav-gear:active { transform: scale(0.9); }
-  .nav-gear.open { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .nav-gear.open { background: #2563eb; color: #fff; border-color: #2563eb; }
   .nav-gear.open svg { transform: rotate(180deg); }
   .nav-gear:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   @media (max-width: 640px) { .nav-gear { width: 32px; height: 32px; } }
@@ -604,9 +605,8 @@
   html.light .placeholder-title { color: #334155; }
   html.light .tech-badge { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
 
-  html.light .skills-grid { background: #ffffff; box-shadow: 0 8px 24px rgba(30,58,110,0.07); }
-  html.light .skill-cell { background: #ffffff; box-shadow: 0 0 0 1px rgba(30,58,110,0.09); }
-  html.light .skill-cell:hover { background: #f3f7fd; }
+  html.light .skill-cell { background: #ffffff; border-color: rgba(30,58,110,0.14); box-shadow: 0 1px 2px rgba(15,23,42,0.05), 0 6px 18px rgba(30,58,110,0.06); }
+  html.light .skill-cell:hover { background: #f3f7fd; border-color: rgba(37,99,235,0.45); }
 
   html.light .tool-chip { background: #ffffff; border-color: rgba(37,99,235,0.2); color: #0f172a; box-shadow: 0 1px 2px rgba(15,23,42,0.05); }
   html.light .tool-chip svg { fill: #2563eb; }
@@ -626,7 +626,8 @@
 
 
   /* HERO LAYOUT + STATS */
-  .hero-wrap { position: relative; overflow: hidden; }
+  .hero-wrap { position: relative; overflow: hidden; z-index: 1; }
+  section, footer, .section-divider { position: relative; z-index: 1; }
   .hero { justify-content: space-between; gap: 48px; }
   .hero-content { flex: 1; }
   #net { position: absolute; inset: 0; width: 100%; height: 100%;
@@ -962,6 +963,71 @@
 </footer>
 
 <script>
+  // Shared realistic snowflakes (used by "Let it snow" and by js/weather.js)
+  window.PKSnow = (function () {
+    var cache = {};
+    function sprites(color) {
+      if (cache[color]) return cache[color];
+      var soft = document.createElement("canvas"); soft.width = soft.height = 32;
+      // soft round flake: solid centre, fading edge; color is "r,g,b"
+      var g = soft.getContext("2d");
+      var gr2 = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gr2.addColorStop(0, "rgba(" + color + ",1)"); gr2.addColorStop(0.45, "rgba(" + color + ",0.9)"); gr2.addColorStop(1, "rgba(" + color + ",0)");
+      g.fillStyle = gr2; g.fillRect(0, 0, 32, 32);
+      // six-armed crystal for the closest flakes
+      var cr = document.createElement("canvas"); cr.width = cr.height = 64;
+      var c = cr.getContext("2d");
+      c.translate(32, 32); c.strokeStyle = "rgba(" + color + ",1)"; c.lineCap = "round";
+      c.shadowColor = "rgba(" + color + ",0.8)"; c.shadowBlur = 4;
+      for (var i = 0; i < 6; i++) {
+        c.save(); c.rotate(i * Math.PI / 3);
+        c.lineWidth = 2.6; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -26); c.stroke();
+        c.lineWidth = 2;
+        c.beginPath(); c.moveTo(0, -11); c.lineTo(-7, -17); c.moveTo(0, -11); c.lineTo(7, -17); c.stroke();
+        c.beginPath(); c.moveTo(0, -19); c.lineTo(-5, -23); c.moveTo(0, -19); c.lineTo(5, -23); c.stroke();
+        c.restore();
+      }
+      c.fillStyle = "rgba(" + color + ",1)"; c.beginPath(); c.arc(0, 0, 3.5, 0, Math.PI * 2); c.fill();
+      cache[color] = { soft: soft, crystal: cr };
+      return cache[color];
+    }
+    function make(w, h, above) {
+      var z = Math.pow(Math.random(), 1.6);             // 0 = far away, 1 = close
+      return {
+        x: Math.random() * w, y: above ? -Math.random() * h : Math.random() * h,
+        z: z, r: 0.8 + z * 3.2, v: 0.3 + z * 1.3 + Math.random() * 0.3,
+        sw: 0.15 + z * 0.55, ph: Math.random() * 6.28,
+        crystal: z > 0.72 && Math.random() < 0.55, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.02
+      };
+    }
+    // moves and draws one flake; returns nothing
+    function draw(ctx, f, w, h, opts) {
+      var speed = opts.speed || 1, wind = opts.wind || 0;
+      f.ph += 0.012; f.rot += f.vr * speed;
+      f.y += f.v * speed;
+      f.x += (Math.sin(f.ph) * f.sw + wind * (0.4 + f.z)) * speed;
+      if (f.y > h + 12) { f.y = -12; f.x = Math.random() * w; }
+      if (f.x > w + 12) f.x = -12;
+      if (f.x < -12) f.x = w + 12;
+      if (opts.skip) return;
+      var sp = sprites(opts.color);
+      ctx.globalAlpha = (0.35 + f.z * 0.6) * (opts.alpha || 1);
+      if (f.crystal) {
+        var size = f.r * 4.4;
+        ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot);
+        ctx.drawImage(sp.crystal, -size / 2, -size / 2, size, size);
+        ctx.restore();
+      } else {
+        var s2 = f.r * 2.6;
+        ctx.drawImage(sp.soft, f.x - s2 / 2, f.y - s2 / 2, s2, s2);
+      }
+      ctx.globalAlpha = 1;
+    }
+    function windAt(t) { return Math.sin(t / 4200) * 0.5 + Math.sin(t / 1700) * 0.15 + 0.15; }
+    return { make: make, draw: draw, windAt: windAt };
+  })();
+</script>
+<script>
   (function () {
     function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
     function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -1008,9 +1074,7 @@
     function makeFlakes() {
       base = Math.min(160, Math.round(w * h / 9000));
       flakes = [];
-      for (var i = 0; i < base * 7; i++) {
-        flakes.push({ x: Math.random() * w, y: Math.random() * h - h, r: 1 + Math.random() * 2.6, s: 0.4 + Math.random() * 1.1, d: Math.random() * Math.PI * 2 });
-      }
+      for (var i = 0; i < base * 7; i++) flakes.push(PKSnow.make(w, h, true));
     }
     function draw(t) {
       if (blizzard) {
@@ -1022,19 +1086,11 @@
       }
       var n = Math.round(base * level), speed = level > 1 ? 1 + (level - 1) * 0.55 : 1;
       ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = root.classList.contains("light") ? "rgba(100,130,170,0.75)" : "rgba(255,255,255,0.85)";
-      ctx.beginPath();
+      var opts = { speed: speed, wind: PKSnow.windAt(t), color: root.classList.contains("light") ? "96,128,176" : "255,255,255" };
       for (var i = 0; i < flakes.length; i++) {
-        var f = flakes[i];
-        f.d += 0.01;
-        f.y += f.s * speed;
-        f.x += Math.sin(f.d) * 0.4;
-        if (f.y > h + 5) { f.y = -5; f.x = Math.random() * w; }
-        if (f.x > w + 5) f.x = -5;
-        if (f.x < -5) f.x = w + 5;
-        if (i < n && f.y > -5) { var rr = level > 1.5 ? f.r * 1.15 : f.r; ctx.moveTo(f.x, f.y); ctx.arc(f.x, f.y, rr, 0, Math.PI * 2); }
+        opts.skip = i >= n || flakes[i].y < -12;
+        PKSnow.draw(ctx, flakes[i], w, h, opts);
       }
-      ctx.fill();
       raf = requestAnimationFrame(draw);
     }
 

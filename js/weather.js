@@ -11,6 +11,10 @@
      starts, and turns itself off when it hears "pk:snow-on".
 
    - The city name is never shown on the page, only the weather.
+   - Runs in dark mode only: turning it on switches the site to dark mode,
+     and switching to light mode turns it off.
+   - Effects sit behind the page content (so text stays clear). Only fog and
+     the lightning flash go over the content.
    TO CHANGE THE CITY: edit lat and lon in CONFIG below.
    ========================================================================== */
 (function () {
@@ -59,6 +63,13 @@
   function isTh() { return document.documentElement.lang === 'th'; }
   // This site uses <html class="light"> for light mode; no class means dark.
   function isDark() { return !document.documentElement.classList.contains('light'); }
+  // turn the site's dark mode on (uses the site's own Dark mode switch so it is saved too)
+  function goDark() {
+    if (isDark()) return;
+    var d = document.getElementById('darkToggle');
+    if (d) { d.checked = true; d.dispatchEvent(new Event('change')); }
+    else document.documentElement.classList.remove('light');
+  }
   function save(v) { try { localStorage.setItem(CONFIG.storageKey, v ? '1' : '0'); } catch (e) {} }
   function saved() { try { return localStorage.getItem(CONFIG.storageKey) === '1'; } catch (e) { return false; } }
   // Last weather is cached so a new page starts the effect instantly (no wait for the network)
@@ -75,8 +86,10 @@
   function injectCSS() {
     var css =
       // below the nav (z 100) and the settings panel (z 999), like the snow
-      '#weather-canvas{position:fixed;inset:0;width:100%;height:100%;z-index:48;pointer-events:none}' +
-      '#weather-tint{position:fixed;inset:0;z-index:47;pointer-events:none;opacity:0;transition:opacity 1.2s}' +
+      // behind the page content (content sits at z-index 1); fog goes on top of it
+      '#weather-canvas{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}' +
+      '#weather-tint{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:0;transition:opacity 1.2s}' +
+      'body.wx-fog #weather-canvas{z-index:48}body.wx-fog #weather-tint{z-index:47}' +
       '#weather-tint.on{opacity:1}' +
       '#weather-flash{position:fixed;inset:0;z-index:48;pointer-events:none;background:#fff;opacity:0}' +
       '.wx-chip{display:none;margin:12px 0 4px;padding:10px 12px;border:1px solid rgba(59,130,246,.45);' +
@@ -145,7 +158,9 @@
     var hot = d.temp >= CONFIG.hotFrom;
     var line = t.icon + ' ' + (isTh() ? t.th : t.en) + ' · ' + d.temp + '°C';
     var hint;
-    if (reduceMotion) hint = isTh() ? 'ปิดภาพเคลื่อนไหวไว้' : 'Animations are off on this device';
+    if (!isDark() && !st.on) hint = st.offByLight ? (isTh() ? 'ใช้ได้ในโหมดมืดเท่านั้น' : 'Live weather works in dark mode')
+                                              : (isTh() ? 'เปิดสวิตช์ (จะเปลี่ยนเป็นโหมดมืด)' : 'Switch on to see it (turns on dark mode)');
+    else if (reduceMotion) hint = isTh() ? 'ปิดภาพเคลื่อนไหวไว้' : 'Animations are off on this device';
     else hint = st.on ? (isTh() ? 'แตะเพื่อดูเอฟเฟกต์อีกครั้ง' : 'Tap to replay the effect')
                       : (isTh() ? 'เปิดสวิตช์เพื่อดูเอฟเฟกต์' : 'Switch on to see it on the page');
     if (hot) hint += isTh() ? ' · ร้อนมาก ดื่มน้ำเยอะๆ' : ' · Very hot, stay cool';
@@ -202,12 +217,12 @@
   /* ── Effects ──────────────────────────────────────────────────────────── */
   function ensureCanvas() {
     if (st.canvas) return;
+    st.tint = document.createElement('div'); st.tint.id = 'weather-tint'; document.body.appendChild(st.tint);
     st.canvas = document.createElement('canvas');
     st.canvas.id = 'weather-canvas';
     st.canvas.setAttribute('aria-hidden', 'true');
     st.ctx = st.canvas.getContext('2d');
     document.body.appendChild(st.canvas);
-    st.tint = document.createElement('div'); st.tint.id = 'weather-tint'; document.body.appendChild(st.tint);
     st.flashEl = document.createElement('div'); st.flashEl.id = 'weather-flash'; document.body.appendChild(st.flashEl);
     resize();
   }
@@ -217,7 +232,7 @@
     st.w = window.innerWidth; st.h = window.innerHeight;
     st.canvas.width = st.w * r; st.canvas.height = st.h * r;
     st.ctx.setTransform(r, 0, 0, r, 0, 0);
-    if (st.on) seed();
+    if (st.on) { seed(); if (st.type === 'night') showMoon(true); }
   }
   function rnd(a, b) { return a + Math.random() * (b - a); }
 
@@ -234,7 +249,8 @@
       for (i = 0; i < n; i++) st.parts.push({ x: rnd(0, st.w), y: rnd(0, st.h), l: rnd(10, 24), v: rnd(11, 19) });
     } else if (t === 'snow') {
       n = count(140) * 2;
-      for (i = 0; i < n; i++) st.parts.push({ x: rnd(0, st.w), y: rnd(0, st.h), r: rnd(1, 3.2), v: rnd(.6, 1.8), s: rnd(0, 6.28) });
+      for (i = 0; i < n; i++) st.parts.push(window.PKSnow ? window.PKSnow.make(st.w, st.h, false)
+                                                : { x: rnd(0, st.w), y: rnd(0, st.h), r: rnd(1, 3.2), v: rnd(.6, 1.8), s: rnd(0, 6.28) });
     } else if (t === 'clear' || t === 'partly') {
       n = count(34) * 2;
       for (i = 0; i < n; i++) st.parts.push({ x: rnd(0, st.w), y: rnd(0, st.h), r: rnd(1, 2.6), v: rnd(.15, .5), s: rnd(0, 6.28) });
@@ -319,6 +335,9 @@
         if (st.flash > 0) { st.flashEl.style.opacity = String(st.flash * .25); st.flash -= .07; }
         else st.flashEl.style.opacity = '0';
       }
+    } else if (t === 'snow' && window.PKSnow) {
+      var so = { speed: boost, wind: window.PKSnow.windAt(now), color: dark ? '255,255,255' : '96,128,176' };
+      for (i = 0; i < st.parts.length; i++) { so.skip = i >= shown; window.PKSnow.draw(c, st.parts[i], st.w, st.h, so); }
     } else if (t === 'snow') {
       c.fillStyle = dark ? 'rgba(255,255,255,.85)' : 'rgba(255,255,255,.95)';
       c.strokeStyle = 'rgba(90,120,170,.5)';
@@ -352,25 +371,15 @@
       }
       c.globalAlpha = 1;
     } else if (t === 'night') {
-      // moon glow, top right
-      var mx = st.w * .88, my = Math.min(90, st.h * .12);
-      var mg = c.createRadialGradient(mx, my, 0, mx, my, 120);
-      mg.addColorStop(0, 'rgba(255,244,214,' + (dark ? .22 : .35) + ')');
-      mg.addColorStop(1, 'rgba(255,244,214,0)');
-      c.fillStyle = mg; c.fillRect(mx - 120, my - 120, 240, 240);
-      c.fillStyle = '#FFF4D6';
-      c.beginPath(); c.arc(mx, my, 16, 0, 6.28); c.fill();
-      c.globalCompositeOperation = 'destination-out';
-      c.beginPath(); c.arc(mx + 7, my - 5, 14, 0, 6.28); c.fill();
-      c.globalCompositeOperation = 'source-over';
+      drawMoon(c);
       // stars: big ones twinkle as 4-point sparkles, small ones as dots
       c.shadowColor = 'rgba(255,246,216,0.9)';
       for (i = 0; i < st.parts.length; i++) {
         p = st.parts[i]; p.s += .03 * p.f * boost;
         var tw = Math.abs(Math.sin(p.s));
-        c.globalAlpha = .3 + tw * .7;
+        c.globalAlpha = .2 + tw * .5;
         c.fillStyle = '#FFF6D8';
-        if (p.r > 1.7) { c.shadowBlur = 8; sparkle(c, p.x, p.y, p.r * (.55 + tw * .45)); c.shadowBlur = 0; }
+        if (p.r > 1.7) { c.shadowBlur = 5; sparkle(c, p.x, p.y, p.r * (.5 + tw * .35)); c.shadowBlur = 0; }
         else { c.beginPath(); c.arc(p.x, p.y, p.r, 0, 6.28); c.fill(); }
       }
       c.globalAlpha = 1;
@@ -401,6 +410,92 @@
     st.raf = requestAnimationFrame(frame);
   }
 
+  /* ── Moon: real phase for today, craters, soft terminator ─────────────── */
+  function moonPhase() {   // 0 = new moon, 0.5 = full moon
+    var days = (Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000;
+    var p = (days % 29.530588853) / 29.530588853;
+    return p < 0 ? p + 1 : p;
+  }
+  function buildMoon(R) {
+    var S = R * 2 + 6, C = S / 2;
+    function cv() { var e = document.createElement('canvas'); e.width = e.height = S; return e; }
+    // surface texture
+    var tex = cv(), g = tex.getContext('2d');
+    g.save(); g.beginPath(); g.arc(C, C, R, 0, 6.2832); g.clip();
+    var base = g.createRadialGradient(C - R * .35, C - R * .35, R * .1, C, C, R * 1.05);
+    base.addColorStop(0, '#fbf8ee'); base.addColorStop(.6, '#e4dfd0'); base.addColorStop(1, '#b8b19f');
+    g.fillStyle = base; g.fillRect(0, 0, S, S);
+    try { g.filter = 'blur(' + (R / 14).toFixed(1) + 'px)'; } catch (e) {}
+    [[-.3, -.22, .34, .24], [.22, -.34, .22, .2], [.16, .06, .3, .22], [-.12, .38, .2, .16], [.4, .28, .15, .14], [-.48, .12, .14, .12]]
+      .forEach(function (m) { g.fillStyle = 'rgba(118,112,98,' + m[3] + ')'; g.beginPath(); g.arc(C + m[0] * R, C + m[1] * R, m[2] * R, 0, 6.2832); g.fill(); });
+    try { g.filter = 'none'; } catch (e) {}
+    [[.3, .46, .09], [-.44, -.08, .07], [.04, -.56, .06], [-.22, .58, .05], [.52, -.12, .06], [-.52, -.42, .05], [.1, .3, .04]]
+      .forEach(function (k) {
+        var x = C + k[0] * R, y = C + k[1] * R, r = k[2] * R;
+        g.fillStyle = 'rgba(95,90,80,.32)'; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = Math.max(.6, r * .25);
+        g.beginPath(); g.arc(x, y, r, 2.2, 5.4); g.stroke();
+      });
+    g.restore();
+    // lit part for today's phase (a little is always lit so the moon stays visible)
+    var p = moonPhase(), k = Math.cos(p * 6.2832);
+    k = Math.min(k, .72);
+    var mask = cv(), m = mask.getContext('2d');
+    try { m.filter = 'blur(' + Math.max(.8, R / 18).toFixed(1) + 'px)'; } catch (e) {}
+    m.fillStyle = '#fff';
+    var waxing = p < .5;
+    m.beginPath(); m.arc(C, C, R, -Math.PI / 2, Math.PI / 2, !waxing); m.closePath(); m.fill();
+    m.globalCompositeOperation = k > 0 ? 'destination-out' : 'source-over';
+    m.beginPath(); m.ellipse(C, C, Math.max(.01, R * Math.abs(k)), R, 0, 0, 6.2832); m.fill();
+    // put it together: faint earthshine disc + the lit part
+    var out = cv(), o = out.getContext('2d');
+    o.globalAlpha = .16; o.drawImage(tex, 0, 0); o.globalAlpha = 1;
+    var lit = cv(), l = lit.getContext('2d');
+    l.drawImage(tex, 0, 0); l.globalCompositeOperation = 'destination-in'; l.drawImage(mask, 0, 0);
+    o.drawImage(lit, 0, 0);
+    return { img: out, R: R, S: S };
+  }
+  // The moon sits in the hero background (above its network lines, below the text).
+  // Without a hero it is drawn on the weather canvas instead.
+  function moonHost() { return document.querySelector('.hero-bg'); }
+  function paintMoon(c, mx, my, R) {
+    if (!st.moon || st.moon.R !== R) st.moon = buildMoon(R);
+    var halo = c.createRadialGradient(mx, my, R * .8, mx, my, R * 5);
+    halo.addColorStop(0, 'rgba(255,246,220,.22)'); halo.addColorStop(1, 'rgba(255,246,220,0)');
+    c.fillStyle = halo; c.fillRect(mx - R * 5, my - R * 5, R * 10, R * 10);
+    c.drawImage(st.moon.img, mx - st.moon.S / 2, my - st.moon.S / 2);
+  }
+  function showMoon(on) {
+    var host = moonHost();
+    if (!host) return;
+    var R = window.innerWidth < 640 ? 17 : 24, size = R * 10;
+    if (on) {
+      if (!st.moonEl || st.moonEl.R !== R) {
+        if (st.moonEl) st.moonEl.remove();
+        var el = document.createElement('canvas');
+        el.className = 'wx-moon'; el.setAttribute('aria-hidden', 'true');
+        var r = Math.min(window.devicePixelRatio || 1, 2);
+        el.width = size * r; el.height = size * r;
+        el.style.cssText = 'position:absolute;pointer-events:none;width:' + size + 'px;height:' + size + 'px;' +
+          'right:' + (window.innerWidth < 640 ? -40 : 'calc(14% - ' + size / 2 + 'px)') + ';top:' + ((window.innerWidth < 640 ? 100 : 118) - size / 2) + 'px;' +
+          'opacity:0;transition:opacity 1.2s';
+        var c = el.getContext('2d'); c.scale(r, r);
+        paintMoon(c, size / 2, size / 2, R);
+        el.R = R;
+        host.appendChild(el);
+        st.moonEl = el;
+      }
+      requestAnimationFrame(function () { if (st.moonEl) st.moonEl.style.opacity = '1'; });
+    } else if (st.moonEl) {
+      st.moonEl.style.opacity = '0';
+    }
+  }
+  function drawMoon(c) {
+    if (moonHost()) return;   // shown in the hero instead
+    var R = st.w < 640 ? 17 : 24;
+    paintMoon(c, st.w * .86, st.w < 640 ? 100 : 118, R);
+  }
+
   function newShoot() {
     var sp = rnd(7, 11);
     return { x: rnd(st.w * .3, st.w * 1.05), y: rnd(0, st.h * .35), vx: -sp, vy: sp * .45, life: 1 };
@@ -410,6 +505,8 @@
     if (!st.type) return;
     if (reduceMotion) { stopEffect(); return; }
     ensureCanvas();
+    document.body.classList.toggle('wx-fog', st.type === 'fog');
+    showMoon(st.type === 'night');
     st.tint.style.background = tintFor(st.type);
     st.tint.classList.add('on');
     seed();
@@ -421,6 +518,8 @@
     if (st.canvas) st.ctx.clearRect(0, 0, st.w, st.h);
     if (st.tint) st.tint.classList.remove('on');
     if (st.flashEl) st.flashEl.style.opacity = '0';
+    document.body.classList.remove('wx-fog');
+    showMoon(false);
   }
 
   function replay() {
@@ -437,6 +536,8 @@
     st.on = v;
     save(v);
     if (v) {
+      st.offByLight = false;
+      goDark();
       document.dispatchEvent(new CustomEvent('pk:weather-on'));   // tells the snow code to stop
       if (!st.data) fetchWeather();
       startEffect();
@@ -461,10 +562,14 @@
       }
     });
     // theme changes recolour the tint
-    new MutationObserver(function () { if (st.on && st.tint) st.tint.style.background = tintFor(st.type); })
-      .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    // light mode turns the weather off (it is made for dark mode)
+    new MutationObserver(function () {
+      if (!isDark() && st.on) { st.on = false; st.offByLight = true; save(false); stopEffect(); sync(); }
+      else renderChip();
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
-    if (saved()) {
+    if (saved() && !isDark()) { st.offByLight = true; save(false); }
+    else if (saved()) {
       st.on = true;
       document.dispatchEvent(new CustomEvent('pk:weather-on'));
     }
