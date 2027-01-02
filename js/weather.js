@@ -1,0 +1,411 @@
+/* ==========================================================================
+   LIVE WEATHER EFFECTS  (weather.js)
+   Shows the real current weather of one fixed place and lets visitors turn on a
+   matching effect on the page: rain, storm, sun rays, clouds, fog, night stars.
+
+   - Data: Open-Meteo (free, no API key). https://open-meteo.com
+   - Adds a switch row inside the settings panel (#settingsPanel .settings-body).
+     If the panel is missing, it adds a small floating button (bottom-left).
+   - Off by default. The choice is saved in localStorage ("pk-weather").
+   - Snow and weather never run together: it sends "pk:weather-on" when it
+     starts, and turns itself off when it hears "pk:snow-on".
+
+   TO CHANGE THE CITY: edit lat, lon and place in CONFIG below.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  /* ── CONFIG: change these when the city changes ───────────────────────── */
+  var CONFIG = {
+    lat: 26.8467,            // Lucknow
+    lon: 80.9462,
+    place: { en: 'Lucknow', th: 'Lucknow' },
+    refreshMinutes: 5,       // how often the real weather is fetched again
+    storageKey: 'pk-weather',
+    hotFrom: 35              // °C from which the "very hot" note shows
+  };
+
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ── Weather code (WMO) → our effect ──────────────────────────────────── */
+  var TYPES = {
+    clear:   { icon: '☀️', en: 'Sunny',          th: 'แดดจ้า' },
+    night:   { icon: '🌙', en: 'Clear night',    th: 'คืนฟ้าโปร่ง' },
+    partly:  { icon: '⛅', en: 'Partly cloudy',  th: 'มีเมฆบางส่วน' },
+    cloudy:  { icon: '☁️', en: 'Cloudy',         th: 'เมฆมาก' },
+    fog:     { icon: '🌫️', en: 'Foggy',          th: 'หมอกลง' },
+    drizzle: { icon: '🌦️', en: 'Light rain',     th: 'ฝนปรอย' },
+    rain:    { icon: '🌧️', en: 'Raining',        th: 'ฝนตก' },
+    storm:   { icon: '⛈️', en: 'Thunderstorm',   th: 'พายุฝนฟ้าคะนอง' },
+    snow:    { icon: '❄️', en: 'Snowing',        th: 'หิมะตก' }
+  };
+
+  function classify(code, isDay) {
+    if (code === 0 || code === 1) return isDay ? 'clear' : 'night';
+    if (code === 2) return isDay ? 'partly' : 'night';
+    if (code === 3) return 'cloudy';
+    if (code === 45 || code === 48) return 'fog';
+    if (code >= 51 && code <= 57) return 'drizzle';
+    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+    if (code >= 95) return 'storm';
+    return isDay ? 'partly' : 'night';
+  }
+
+  /* ── State ────────────────────────────────────────────────────────────── */
+  var st = { on: false, data: null, type: null, failed: false, canvas: null, ctx: null, raf: 0, parts: [],
+             splashes: [], boostUntil: 0, flash: 0, timer: 0, lastFetch: 0, w: 0, h: 0, sunPhase: 0 };
+
+  function isTh() { return document.documentElement.lang === 'th'; }
+  // This site uses <html class="light"> for light mode; no class means dark.
+  function isDark() { return !document.documentElement.classList.contains('light'); }
+  function save(v) { try { localStorage.setItem(CONFIG.storageKey, v ? '1' : '0'); } catch (e) {} }
+  function saved() { try { return localStorage.getItem(CONFIG.storageKey) === '1'; } catch (e) { return false; } }
+
+  /* ── CSS (injected) ───────────────────────────────────────────────────── */
+  function injectCSS() {
+    var css =
+      // below the nav (z 100) and the settings panel (z 999), like the snow
+      '#weather-canvas{position:fixed;inset:0;width:100%;height:100%;z-index:48;pointer-events:none}' +
+      '#weather-tint{position:fixed;inset:0;z-index:47;pointer-events:none;opacity:0;transition:opacity 1.2s}' +
+      '#weather-tint.on{opacity:1}' +
+      '#weather-flash{position:fixed;inset:0;z-index:48;pointer-events:none;background:#fff;opacity:0}' +
+      '.wx-chip{display:none;margin:12px 0 4px;padding:10px 12px;border:1px solid rgba(59,130,246,.45);' +
+      'border-radius:10px;background:rgba(59,130,246,.1);color:var(--text,#e2e8f0);font-family:inherit;font-weight:500;' +
+      'font-size:13px;line-height:1.45;cursor:pointer;text-align:left;width:100%;transition:background .2s,transform .15s}' +
+      '.wx-chip.show{display:block}' +
+      '.wx-chip:hover{background:rgba(59,130,246,.2)}.wx-chip:active{transform:scale(.98)}' +
+      '.wx-chip:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}' +
+      '.wx-chip small{display:block;color:var(--muted,#94a3b8);font-size:12px;margin-top:3px}' +
+      'html.light .wx-chip{background:#eff6ff;border-color:#bfdbfe;color:#0f172a}' +
+      'html.light .wx-chip small{color:#475569}' +
+      '.wx-float{position:fixed;left:16px;bottom:16px;z-index:90;display:flex;gap:8px;align-items:center;' +
+      'padding:8px 12px;border-radius:24px;border:1px solid rgba(59,130,246,.6);background:var(--surface,#0e1420);' +
+      'color:var(--text,#e2e8f0);font:600 13px system-ui,sans-serif;cursor:pointer}';
+    var el = document.createElement('style');
+    el.id = 'weather-css';
+    el.textContent = css;
+    document.head.appendChild(el);
+  }
+
+  /* ── Fetch the real weather ───────────────────────────────────────────── */
+  function fetchWeather() {
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + CONFIG.lat + '&longitude=' + CONFIG.lon +
+      '&current=temperature_2m,weather_code,is_day,wind_speed_10m&timezone=auto';
+    return fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (j) {
+      var c = j.current;
+      st.failed = false;
+      setData({ code: c.weather_code, temp: Math.round(c.temperature_2m), isDay: c.is_day === 1, wind: c.wind_speed_10m });
+      st.lastFetch = Date.now();
+    }).catch(function () {
+      if (!st.data) { st.failed = true; renderChip(); }   // "unavailable"
+    });
+  }
+
+  function setData(d) {
+    st.data = d;
+    st.type = classify(d.code, d.isDay);
+    renderChip();
+    if (st.on) startEffect();
+  }
+
+  /* ── UI: switch row + chip ────────────────────────────────────────────── */
+  var chipEl, inputEl, rowEl, floatEl;
+
+  function labelText() {
+    var p = isTh() ? CONFIG.place.th : CONFIG.place.en;
+    return isTh() ? 'สภาพอากาศสด · ' + p : 'Live weather · ' + p;
+  }
+
+  function renderChip() {
+    if (!chipEl) return;
+    var rowLabel = rowEl && rowEl.querySelector('.wx-label');
+    if (rowLabel) rowLabel.textContent = '🌦️ ' + labelText();
+    if (!st.data) {
+      if (st.failed) {
+        chipEl.innerHTML = isTh() ? 'ไม่สามารถโหลดสภาพอากาศได้' : 'Weather unavailable right now';
+        chipEl.classList.add('show');
+      }
+      return;
+    }
+    var t = TYPES[st.type], d = st.data;
+    var hot = d.temp >= CONFIG.hotFrom;
+    var line = (isTh() ? 'ตอนนี้ที่' + CONFIG.place.th + ': ' : 'Now in ' + CONFIG.place.en + ': ') +
+      t.icon + ' ' + (isTh() ? t.th : t.en) + ' · ' + d.temp + '°C';
+    var hint;
+    if (reduceMotion) hint = isTh() ? 'ปิดภาพเคลื่อนไหวไว้' : 'Animations are off on this device';
+    else hint = st.on ? (isTh() ? 'แตะเพื่อดูเอฟเฟกต์อีกครั้ง' : 'Tap to replay the effect')
+                      : (isTh() ? 'เปิดสวิตช์เพื่อดูเอฟเฟกต์' : 'Switch on to see it on the page');
+    if (hot) hint += isTh() ? ' · ร้อนมาก ดื่มน้ำเยอะๆ' : ' · Very hot, stay cool';
+    chipEl.innerHTML = line + '<small>' + hint + '</small>';
+    chipEl.classList.add('show');
+    if (floatEl) floatEl.firstChild.nodeValue = t.icon + ' ';
+  }
+
+  function sync() {
+    if (inputEl) inputEl.checked = st.on;
+    renderChip();
+  }
+
+  function buildUI() {
+    var body = document.querySelector('#settingsPanel .settings-body');
+    chipEl = document.createElement('button');
+    chipEl.type = 'button';
+    chipEl.className = 'wx-chip';
+    if (body) {
+      // Same markup as the site's other rows (label + checkbox switch)
+      rowEl = document.createElement('label');
+      rowEl.className = 'setting-row wx-row';
+      rowEl.innerHTML = '<span class="label wx-label">🌦️ ' + labelText() + '</span>' +
+        '<span class="switch"><input type="checkbox" id="weatherToggle"><span class="track"></span></span>';
+      body.appendChild(rowEl);
+      body.appendChild(chipEl);
+      inputEl = rowEl.querySelector('#weatherToggle');
+      inputEl.addEventListener('change', function () { setOn(inputEl.checked); });
+    } else {
+      // Fallback: small floating button
+      floatEl = document.createElement('button');
+      floatEl.type = 'button';
+      floatEl.className = 'wx-float';
+      floatEl.appendChild(document.createTextNode('🌦️ '));
+      var span = document.createElement('span');
+      span.textContent = labelText();
+      floatEl.appendChild(span);
+      floatEl.addEventListener('click', function () { setOn(!st.on); });
+      chipEl.style.cssText = 'position:fixed;left:16px;bottom:64px;z-index:90;width:auto;max-width:260px;background:var(--surface,#0e1420)';
+      document.body.appendChild(chipEl);
+      document.body.appendChild(floatEl);
+    }
+    chipEl.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (!st.data) return;
+      if (!st.on) setOn(true); else replay();
+    });
+  }
+
+  /* ── Effects ──────────────────────────────────────────────────────────── */
+  function ensureCanvas() {
+    if (st.canvas) return;
+    st.canvas = document.createElement('canvas');
+    st.canvas.id = 'weather-canvas';
+    st.canvas.setAttribute('aria-hidden', 'true');
+    st.ctx = st.canvas.getContext('2d');
+    document.body.appendChild(st.canvas);
+    st.tint = document.createElement('div'); st.tint.id = 'weather-tint'; document.body.appendChild(st.tint);
+    st.flashEl = document.createElement('div'); st.flashEl.id = 'weather-flash'; document.body.appendChild(st.flashEl);
+    resize();
+  }
+  function resize() {
+    if (!st.canvas) return;
+    var r = Math.min(window.devicePixelRatio || 1, 2);
+    st.w = window.innerWidth; st.h = window.innerHeight;
+    st.canvas.width = st.w * r; st.canvas.height = st.h * r;
+    st.ctx.setTransform(r, 0, 0, r, 0, 0);
+    if (st.on) seed();
+  }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+
+  function count(base) {
+    var area = st.w * st.h / (1280 * 720);
+    return Math.round(Math.min(1.4, Math.max(0.35, area)) * base);
+  }
+
+  function seed() {
+    var n, i, t = st.type; st.parts = []; st.splashes = [];
+    if (t === 'rain' || t === 'drizzle' || t === 'storm') {
+      n = count(t === 'drizzle' ? 90 : t === 'rain' ? 220 : 340);
+      for (i = 0; i < n; i++) st.parts.push({ x: rnd(0, st.w), y: rnd(0, st.h), l: rnd(10, 24), v: rnd(11, 19), a: rnd(.25, .6) });
+    } else if (t === 'snow') {
+      n = count(140);
+      for (i = 0; i < n; i++) st.parts.push({ x: rnd(0, st.w), y: rnd(0, st.h), r: rnd(1, 3.2), v: rnd(.6, 1.8), s: rnd(0, 6.28) });
+    } else if (t === 'clear' || t === 'partly') {
+      n = count(34);
+      for (i = 0; i < n; i++) st.parts.push({ x: rnd(0, st.w), y: rnd(0, st.h), r: rnd(1, 2.6), v: rnd(.15, .5), s: rnd(0, 6.28) });
+    } else if (t === 'night') {
+      n = count(90);
+      for (i = 0; i < n; i++) st.parts.push({ x: rnd(0, st.w), y: rnd(0, st.h * .8), r: rnd(.6, 1.8), s: rnd(0, 6.28), f: rnd(.6, 2) });
+    } else if (t === 'cloudy' || t === 'fog') {
+      n = t === 'fog' ? 6 : 7;
+      for (i = 0; i < n; i++) st.parts.push({ x: rnd(-200, st.w), y: rnd(0, st.h * .6), w: rnd(260, 520), v: rnd(.08, .28), o: rnd(.08, .2) });
+    }
+  }
+
+  function tintFor(t) {
+    var d = isDark();
+    var map = {
+      rain: d ? 'rgba(20,35,60,0.14)' : 'rgba(70,95,130,0.07)',
+      drizzle: d ? 'rgba(20,35,60,0.09)' : 'rgba(70,95,130,0.045)',
+      storm: d ? 'rgba(10,15,30,0.2)' : 'rgba(40,55,85,0.12)',
+      cloudy: d ? 'rgba(30,30,40,0.11)' : 'rgba(110,115,125,0.07)',
+      fog: d ? 'rgba(120,120,125,0.09)' : 'rgba(200,205,215,0.2)',
+      night: d ? 'rgba(5,8,25,0.14)' : 'rgba(20,30,70,0.08)',
+      clear: 'radial-gradient(ellipse at 85% -10%, rgba(255,214,120,0.175), rgba(255,214,120,0.0) 55%)',
+      partly: 'radial-gradient(ellipse at 85% -10%, rgba(255,214,120,0.11), rgba(255,214,120,0.0) 55%)',
+      snow: d ? 'rgba(40,55,90,0.075)' : 'rgba(120,150,200,0.04)'
+    };
+    return map[t] || 'transparent';
+  }
+
+  function frame(now) {
+    st.raf = 0;
+    if (!st.on || document.hidden) return;
+    var c = st.ctx, t = st.type, p, i, boost = now < st.boostUntil ? 1.7 : 1;
+    c.clearRect(0, 0, st.w, st.h);
+    var dark = isDark();
+
+    if (t === 'rain' || t === 'drizzle' || t === 'storm') {
+      c.lineWidth = t === 'drizzle' ? 1 : 1.4;
+      c.strokeStyle = dark ? 'rgba(200,222,255,0.5)' : 'rgba(45,85,150,0.55)';
+      c.beginPath();
+      var slant = t === 'storm' ? 0.35 : 0.18;
+      for (i = 0; i < st.parts.length; i++) {
+        p = st.parts[i];
+        c.moveTo(p.x, p.y); c.lineTo(p.x - p.l * slant, p.y + p.l);
+        p.y += p.v * boost; p.x -= p.v * slant * boost;
+        if (p.y > st.h) { if (st.splashes.length < 60 && Math.random() < .25) st.splashes.push({ x: p.x, y: st.h - 2, r: 1, life: 1 });
+                          p.y = -20; p.x = rnd(0, st.w + 100); }
+        if (p.x < -20) p.x = st.w + 10;
+      }
+      c.stroke();
+      // tiny splashes at the bottom
+      for (i = st.splashes.length - 1; i >= 0; i--) {
+        var s = st.splashes[i]; s.r += .6; s.life -= .06;
+        if (s.life <= 0) { st.splashes.splice(i, 1); continue; }
+        c.strokeStyle = (dark ? 'rgba(200,222,255,' : 'rgba(45,85,150,') + (s.life * .5) + ')';
+        c.beginPath(); c.ellipse(s.x, s.y, s.r * 2, s.r * .7, 0, 0, 6.28); c.stroke();
+      }
+      if (t === 'storm') {
+        if (st.flash <= 0 && Math.random() < .004 * boost) st.flash = 1;
+        if (st.flash > 0) { st.flashEl.style.opacity = String(st.flash * .25); st.flash -= .07; }
+        else st.flashEl.style.opacity = '0';
+      }
+    } else if (t === 'snow') {
+      c.fillStyle = dark ? 'rgba(255,255,255,.85)' : 'rgba(255,255,255,.95)';
+      c.strokeStyle = 'rgba(90,120,170,.5)';
+      for (i = 0; i < st.parts.length; i++) {
+        p = st.parts[i]; p.s += .02; p.y += p.v * boost; p.x += Math.sin(p.s) * .5;
+        if (p.y > st.h + 5) { p.y = -5; p.x = rnd(0, st.w); }
+        c.beginPath(); c.arc(p.x, p.y, p.r, 0, 6.28); c.fill(); if (!dark) c.stroke();
+      }
+    } else if (t === 'clear' || t === 'partly') {
+      // warm sun rays from the top right + floating gold dust
+      st.sunPhase += .004;
+      var g = c.createRadialGradient(st.w * .92, -st.h * .05, 0, st.w * .92, -st.h * .05, st.h * 1.1);
+      g.addColorStop(0, 'rgba(255,220,130,' + (.28 + Math.sin(st.sunPhase) * .05) + ')');
+      g.addColorStop(1, 'rgba(255,220,130,0)');
+      c.fillStyle = g; c.fillRect(0, 0, st.w, st.h);
+      c.save(); c.translate(st.w * .92, -st.h * .05);
+      for (i = 0; i < 6; i++) {
+        var a = 1.7 + i * .22 + Math.sin(st.sunPhase + i) * .03;
+        c.beginPath(); c.moveTo(0, 0);
+        c.lineTo(Math.cos(a) * st.h * 1.4, Math.sin(a) * st.h * 1.4);
+        c.lineTo(Math.cos(a + .06) * st.h * 1.4, Math.sin(a + .06) * st.h * 1.4);
+        c.closePath(); c.fillStyle = 'rgba(255,225,150,' + ((t === 'clear' ? .07 : .04) * (dark ? 1 : 1.8)) + ')'; c.fill();
+      }
+      c.restore();
+      c.fillStyle = dark ? 'rgba(240,200,110,.7)' : 'rgba(190,130,20,.8)';
+      for (i = 0; i < st.parts.length; i++) {
+        p = st.parts[i]; p.s += .02; p.y -= p.v * boost; p.x += Math.sin(p.s) * .3;
+        if (p.y < -5) { p.y = st.h + 5; p.x = rnd(0, st.w); }
+        c.globalAlpha = .4 + Math.sin(p.s * 2) * .3; c.beginPath(); c.arc(p.x, p.y, p.r, 0, 6.28); c.fill();
+      }
+      c.globalAlpha = 1;
+    } else if (t === 'night') {
+      c.fillStyle = dark ? '#FFF6D8' : '#1e3a8a';
+      for (i = 0; i < st.parts.length; i++) {
+        p = st.parts[i]; p.s += .03 * p.f;
+        c.globalAlpha = .35 + Math.abs(Math.sin(p.s)) * .65;
+        c.beginPath(); c.arc(p.x, p.y, dark ? p.r : p.r * 1.35, 0, 6.28); c.fill();
+      }
+      c.globalAlpha = 1;
+    } else if (t === 'cloudy' || t === 'fog') {
+      for (i = 0; i < st.parts.length; i++) {
+        p = st.parts[i]; p.x += p.v * boost; if (p.x > st.w + 100) p.x = -p.w;
+        var gr = c.createRadialGradient(p.x + p.w / 2, p.y, 0, p.x + p.w / 2, p.y, p.w / 2);
+        var base = dark ? '150,150,165' : '110,130,160';
+        var op = (t === 'fog' ? p.o * 1.6 : p.o) * (dark ? 1 : 1.3);
+        gr.addColorStop(0, 'rgba(' + base + ',' + op + ')');
+        gr.addColorStop(1, 'rgba(' + base + ',0)');
+        c.fillStyle = gr; c.fillRect(p.x, p.y - p.w / 2, p.w, p.w);
+      }
+    }
+    st.raf = requestAnimationFrame(frame);
+  }
+
+  function startEffect() {
+    if (!st.type) return;
+    if (reduceMotion) { stopEffect(); return; }
+    ensureCanvas();
+    st.tint.style.background = tintFor(st.type);
+    st.tint.classList.add('on');
+    seed();
+    if (!st.raf) st.raf = requestAnimationFrame(frame);
+  }
+
+  function stopEffect() {
+    cancelAnimationFrame(st.raf); st.raf = 0;
+    if (st.canvas) st.ctx.clearRect(0, 0, st.w, st.h);
+    if (st.tint) st.tint.classList.remove('on');
+    if (st.flashEl) st.flashEl.style.opacity = '0';
+  }
+
+  function replay() { st.boostUntil = performance.now() + 5000; st.flash = 1; }
+
+  function setOn(v) {
+    if (st.on === v) { sync(); return; }
+    st.on = v;
+    save(v);
+    if (v) {
+      document.dispatchEvent(new CustomEvent('pk:weather-on'));   // tells the snow code to stop
+      if (!st.data) fetchWeather();
+      startEffect();
+      replay();
+    } else {
+      stopEffect();
+    }
+    sync();
+  }
+
+  /* ── Init ─────────────────────────────────────────────────────────────── */
+  function init() {
+    injectCSS();
+    buildUI();
+    window.addEventListener('resize', function () { clearTimeout(st.rt); st.rt = setTimeout(resize, 200); });
+    document.addEventListener('pk:lang', function () { renderChip(); });
+    document.addEventListener('pk:snow-on', function () { if (st.on) { st.on = false; save(false); stopEffect(); sync(); } });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) {
+        if (Date.now() - st.lastFetch > CONFIG.refreshMinutes * 60000) fetchWeather();
+        if (st.on && st.type && !reduceMotion && !st.raf) st.raf = requestAnimationFrame(frame);
+      }
+    });
+    // theme changes recolour the tint
+    new MutationObserver(function () { if (st.on && st.tint) st.tint.style.background = tintFor(st.type); })
+      .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+    if (saved()) {
+      st.on = true;
+      document.dispatchEvent(new CustomEvent('pk:weather-on'));
+      sync();
+    }
+    fetchWeather();
+    st.timer = setInterval(fetchWeather, CONFIG.refreshMinutes * 60000);
+  }
+
+  // For testing / demos:  PKWeather.simulate(61, 27, true)   (code, °C, isDay)
+  window.PKWeather = {
+    simulate: function (code, temp, isDay) {
+      clearInterval(st.timer); st.timer = 0;
+      st.failed = false;
+      setData({ code: code, temp: temp == null ? 28 : temp, isDay: isDay !== false, wind: 5 });
+      if (st.on) replay();
+    },
+    config: CONFIG
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();

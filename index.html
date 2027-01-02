@@ -1158,8 +1158,13 @@
     snow.checked = load("snow") === "on";
     if (snow.checked) startSnow(false);
     snow.addEventListener("change", function () {
-      if (snow.checked) startSnow(true); else stopSnow();
+      if (snow.checked) { document.dispatchEvent(new CustomEvent("pk:snow-on")); startSnow(true); } else stopSnow();
       save("snow", snow.checked ? "on" : "off");
+    });
+    // live weather and snow never run together
+    document.addEventListener("pk:weather-on", function () {
+      if (!snow.checked) return;
+      snow.checked = false; stopSnow(); save("snow", "off");
     });
 
     // stats count up
@@ -1295,5 +1300,6 @@
   })();
 </script>
 
+<script src="js/weather.js"></script>
 </body>
 </html>
